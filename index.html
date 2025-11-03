@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simulação - Safe Delivery </title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Segoe UI", Arial, sans-serif; background: linear-gradient(135deg, #7d9df5); background-size: 300% 300%; animation: bgShift 15s ease infinite; margin: 0; padding: 22px; display: flex; flex-direction: column; align-items: center; color: #333; }
+    .container { width: 980px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    header { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 26px; font-weight: 700; text-align: center; }
+    #topInfo { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+    #status { font-weight: 600; color: #1f2937; min-width: 300px; text-align:left; }
+    #batteryWrap { display:flex; align-items:center; gap:8px; }
+    #battery { width: 180px; height:26px; background:#eee; border-radius:6px; overflow:hidden; position:relative; }
+    #battery-level { height:100%; width:100%; background:linear-gradient(to right,#4caf50,#81c784); transition: width 0.25s linear, background 0.25s linear; }
+    #battery-percent { min-width:46px; text-align:right; font-weight:700; color:#1f2937; }
+
+    main { width:100%; display:flex; flex-direction:column; align-items:center; }
+    canvas { border-radius: 12px; border: 1px solid rgba(0,0,0,0.12); box-shadow: 0 8px 24px rgba(16,24,40,0.08); background: linear-gradient(180deg,#ffffff,#fafafa); width: 920px; height: 620px; }
+    #controls { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+    button { position: relative; display: inline-block; margin: 10px; color: white; font-family: Helvetica, sans-serif; font-weight: bold; font-size: 13px; text-align: center; text-decoration: none; padding: 12px 20px; cursor: pointer; border-radius: 8px; border: none; box-shadow: 0 6px 14px rgba(0,0,0,0.12); background: linear-gradient(90deg, #ff7a18, #af002d, #319197); background-size: 300% 300%; animation: buttonGradient 6s ease infinite; transition: transform .08s ease, filter .2s ease; }
+    button:hover { filter: brightness(1.06) saturate(1.1); }
+    button:active { transform: translateY(1px); }
+    button:disabled { background: linear-gradient(90deg, #9aa0a6, #9aa0a6, #9aa0a6); background-size: 300% 300%; animation: none; box-shadow: 0 6px 10px rgba(0,0,0,0.08); cursor:not-allowed; }
+
+    /* Per-button animated color themes */
+    #startBtn{ background: linear-gradient(90deg, #22c55e, #16a34a, #22c55e); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+    #stopBtn{ background: linear-gradient(90deg, #f59e0b, #f97316, #f59e0b); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+    #rechargeBtn{ background: linear-gradient(90deg, #06b6d4, #0ea5e9, #06b6d4); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+    #blockMode{ background: linear-gradient(90deg, #ef4444, #dc2626, #ef4444); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+    #unblockMode{ background: linear-gradient(90deg, #3b82f6, #2563eb, #3b82f6); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+    #resetBtn{ background: linear-gradient(90deg, #8b5cf6, #7c3aed, #8b5cf6); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+    #autoModeBtn{ background: linear-gradient(90deg, #22d3ee, #06b6d4, #22d3ee); background-size: 300% 300%; animation: buttonGradient 7s ease infinite; }
+
+    @keyframes buttonGradient { 0% {background-position: 0% 50%} 50% {background-position: 100% 50%} 100% {background-position: 0% 50%} }
+    @keyframes bgShift { 0% {background-position: 0% 50%} 50% {background-position: 100% 50%} 100% {background-position: 0% 50%} }
+    #autoPanel { background: #D3D3D3; position: absolute; left: 40px; top: 50%; transform: translateY(-50%); width: 220px; border-radius: 5px; padding: 14px; padding-top: 5px; box-shadow: 0 6px 18px rgba(16,24,40,0.06); }
+
+    /* small styles */
+    .smallMuted { font-size:12px; color:#333; opacity:0.8; margin-bottom:6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Simulação: Safe Delivery</h1>
+      <div id="topInfo">
+        <div id="status">Status: Pronto</div>
+        <div id="batteryWrap">
+          <div id="battery" title="Bateria"><div id="battery-level"></div></div>
+          <div id="battery-percent">100%</div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <canvas id="sala" width="920" height="620"></canvas>
+
+      <div style="display:flex; gap:12px; align-items:flex-start;">
+        <div id="autoPanel">
+          <button id="autoModeBtn">⚙️ Modo Automático</button>
+          <div id="autoOptions" style="display:none;">
+            <div class="smallMuted">Selecione até 5 destinos (A → E) na simulação</div>
+            <div style="margin-top:8px;">
+              <button id="confirmAutoBtn">✅ Confirmar</button>
+              <button id="cancelAutoBtn">✖ Cancelar</button>
+              <button id="clearAutoBtn">🗑 Limpar</button>
+            </div>
+            <div id="autoList"></div>
+          </div>
+        </div>
+
+        <div style="flex:1;">
+          <div id="controls">
+            <button id="startBtn">▶ Iniciar</button>
+            <button id="stopBtn">⏸ Parar</button>
+            <button id="rechargeBtn">🔌 Ir ao Charging Pile</button>
+            <button id="blockMode">🚧 Inserir Bloqueio</button>
+            <button id="unblockMode">🧹 Remover Bloqueio</button>
+            <button id="resetBtn">🔄 Resetar</button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    // Setup and state
+    const canvas = document.getElementById('sala');
+    const ctx = canvas.getContext('2d');
+    const statusText = document.getElementById('status');
+    const batteryBar = document.getElementById('battery-level');
+    const batteryPercent = document.getElementById('battery-percent');
+
+    const gridSize = 50;
+    const origin = { x: 50, y: 60 };
+    const cols = 17;
+    const rows = 11;
+
+    let robot = { gx: 2, gy: rows-1, px: 0, py: 0, size: 12, battery: 100, moving: false, path: [], target: null };
+    let blockMode = false, unblockMode = false;
+    let blocked = [];
+    const professorDesk = { x: origin.x + gridSize*1, y: origin.y - 30, w: 120, h: 22 };
+    const chargerNode = { gx: 0, gy: 0 };
+
+    // visual desks (carteiras)
+    const desksVisual = [];
+    const deskBlocks = [];
+    (function buildDesksVisual(){
+      const startGx = 4, startGy = 1;
+      for(let r=0;r<5;r++){
+        for(let c=0;c<5;c++){
+          const gx = startGx + c*2, gy = startGy + r*2;
+          const p = nodeToPx(gx, gy);
+          desksVisual.push({ gx, gy, x: p.x, y: p.y, w:36, h:22 });
+          deskBlocks.push({ gx, gy });
+        }
+      }
+    })();
+
+    // Auto mode variables
+    let autoSelecting = false;
+    let autoDestinations = []; // {gx,gy,label,visited}
+    const autoLabels = ['A','B','C','D','E'];
+    let autoActive = false;
+    let autoCurrentIndex = 0;
+    let autoInterruptedForCharge = false;
+    let savedAutoState = null;
+
+    const autoModeBtn = document.getElementById('autoModeBtn');
+    const autoOptions = document.getElementById('autoOptions');
+    const confirmAutoBtn = document.getElementById('confirmAutoBtn');
+    const cancelAutoBtn = document.getElementById('cancelAutoBtn');
+    const clearAutoBtn = document.getElementById('clearAutoBtn');
+    const autoList = document.getElementById('autoList');
+
+    function nodeToPx(gx, gy){ return { x: origin.x + gx*gridSize, y: origin.y + gy*gridSize }; }
+    function pxToNode(x, y){ return { gx: Math.round((x - origin.x)/gridSize), gy: Math.round((y - origin.y)/gridSize) }; }
+    function insideGrid(gx, gy){ return gx>=0 && gx<cols && gy>=0 && gy<rows; }
+    function isBlockedNode(gx, gy){ return blocked.some(b=>b.gx===gx && b.gy===gy) || deskBlocks.some(d=>d.gx===gx && d.gy===gy); }
+
+    // Drawing
+    function drawRoomImpl(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      // background
+      ctx.fillStyle = "#fdfdfd";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      // grid
+      ctx.strokeStyle = "#e6e6e6"; ctx.lineWidth = 1;
+      for(let c=0;c<cols;c++){
+        const x = origin.x + c*gridSize;
+        ctx.beginPath(); ctx.moveTo(x, origin.y); ctx.lineTo(x, origin.y + (rows-1)*gridSize); ctx.stroke();
+      }
+      for(let r=0;r<rows;r++){
+        const y = origin.y + r*gridSize;
+        ctx.beginPath(); ctx.moveTo(origin.x, y); ctx.lineTo(origin.x + (cols-1)*gridSize, y); ctx.stroke();
+      }
+
+      // passagens
+      ctx.strokeStyle = "#eee"; ctx.lineWidth = 2;
+      for(let r=2;r<=rows-3;r+=2){
+        const y = origin.y + r*gridSize;
+        ctx.beginPath(); ctx.moveTo(origin.x, y); ctx.lineTo(origin.x + (cols-1)*gridSize, y); ctx.stroke();
+      }
+
+      // professor desk
+      ctx.fillStyle = "#7a4e36";
+      ctx.fillRect(professorDesk.x, professorDesk.y, professorDesk.w, professorDesk.h);
+      ctx.fillStyle = "#000"; ctx.font = "13px Arial"; ctx.fillText("Professor", professorDesk.x + 10, professorDesk.y - 3);
+
+      // charging pile
+      const chargerPx = nodeToPx(chargerNode.gx, chargerNode.gy);
+      ctx.fillStyle = "#2e7d32"; ctx.beginPath(); ctx.arc(chargerPx.x, chargerPx.y, 14, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#000"; ctx.font = "12px Arial"; ctx.fillText("Charging Pile", chargerPx.x + 18, chargerPx.y + 5);
+
+      // desks visual
+      ctx.fillStyle = "#b07b5b";
+      desksVisual.forEach(d=> ctx.fillRect(d.x - d.w/2, d.y - d.h/2, d.w, d.h));
+
+      // blocked
+      blocked.forEach(b=>{
+        if (deskBlocks.some(d => d.gx===b.gx && d.gy===b.gy)) return;
+        const p = nodeToPx(b.gx, b.gy);
+        ctx.fillStyle = "#d32f2f"; ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI*2); ctx.fill();
+      });
+
+      // draw path
+      if (robot.path && robot.path.length){
+        ctx.strokeStyle = "#1976d2"; ctx.lineWidth = 3; ctx.beginPath();
+        const first = nodeToPx(robot.gx, robot.gy);
+        ctx.moveTo(first.x, first.y);
+        robot.path.forEach(n=> { const p = nodeToPx(n.gx, n.gy); ctx.lineTo(p.x, p.y); });
+        ctx.stroke();
+      }
+
+      // draw auto destinations
+      autoDestinations.forEach(d=>{
+        const p = nodeToPx(d.gx, d.gy);
+        if (d.visited) {
+          ctx.fillStyle = "rgba(66,133,244,0.25)";
+          ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = "#2e6fb0"; ctx.font = "12px Arial"; ctx.textAlign = "center"; ctx.fillText(d.label, p.x, p.y+4);
+        } else {
+          ctx.fillStyle = "#1976d2"; ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = "#fff"; ctx.font = "14px Arial"; ctx.textAlign = "center"; ctx.fillText(d.label, p.x, p.y+5);
+        }
+      });
+
+      ctx.textAlign = "left";
+
+// draw current target (if exists)
+if (robot.target) {
+  const tp = nodeToPx(robot.target.gx, robot.target.gy);
+  ctx.fillStyle = "rgba(25,118,210,0.35)";
+  ctx.beginPath();
+  ctx.arc(tp.x, tp.y, 16, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+
+      // draw robot as a black dot
+      ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(robot.px, robot.py, 6, 0, Math.PI*2); ctx.fill();
+
+
+      // battery label on robot
+      drawBatteryOnMap(robot.px, robot.py - 24);
+    }
+
+    function drawBatteryOnMap(x,y){
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
+      ctx.fillRect(22, -18, 62, 28); ctx.strokeRect(22,-18,62,28);
+      ctx.fillStyle = robot.battery <= 20 ? '#e53935' : '#4caf50';
+      const w = Math.max(2, Math.round((robot.battery/100)*56));
+      ctx.fillRect(24, -16, w, 12);
+      ctx.fillStyle = '#000'; ctx.font = '12px Arial'; ctx.fillText(robot.battery + '%', 26, 6);
+      ctx.restore();
+    }
+
+    // Pathfinding
+    function findPathBFS(start, goal){
+      if (!insideGrid(goal.gx, goal.gy)) return null;
+      if (isBlockedNode(goal.gx, goal.gy)) return null;
+      const dirs = [{dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}];
+      const visited = Array.from({length:rows}, ()=> Array(cols).fill(false));
+      const parent = Array.from({length:rows}, ()=> Array(cols).fill(null));
+      const q = [];
+      q.push({gx:start.gx, gy:start.gy});
+      visited[start.gy][start.gx] = true;
+      while(q.length){
+        const cur = q.shift();
+        if (cur.gx===goal.gx && cur.gy===goal.gy){
+          const path = []; let p = cur;
+          while(parent[p.gy][p.gx]){
+            path.unshift({gx:p.gx, gy:p.gy});
+            p = parent[p.gy][p.gx];
+          }
+          return path;
+        }
+        for(const d of dirs){
+          const nx = cur.gx + d.dx, ny = cur.gy + d.dy;
+          if (!insideGrid(nx,ny)) continue;
+          if (visited[ny][nx]) continue;
+          if (isBlockedNode(nx,ny)) continue;
+          visited[ny][nx] = true;
+          parent[ny][nx] = cur;
+          q.push({gx:nx, gy:ny});
+        }
+      }
+      return null;
+    }
+
+    // Motion
+    let animating = false;
+    function stepAlongPath(){
+      if (!robot.path || robot.path.length===0){
+        robot.moving = false; animating = false; statusText.textContent = '✅ Chegou ao destino ou parada.'; drawRoomImpl(); return;
+      }
+      const nextNode = robot.path.shift();
+      if (isBlockedNode(nextNode.gx, nextNode.gy)) {
+  // Se o robô estiver no modo automático, recalcula rota alternativa
+  if (autoActive && robot.target) {
+    const newPath = findPathBFS({ gx: robot.gx, gy: robot.gy }, robot.target);
+    if (newPath && newPath.length > 0) {
+      robot.path = newPath;
+      statusText.textContent = '🔄 Recalculando rota (bloqueio detectado)...';
+      drawRoomImpl();
+      setTimeout(() => stepAlongPath(), 120);
+      return;
+    } else {
+      statusText.textContent = '⚠ Caminho bloqueado, sem rota alternativa!';
+      robot.path = [];
+      robot.moving = false;
+      animating = false;
+      drawRoomImpl();
+      return;
+    }
+  } else {
+    robot.path = [];
+    robot.moving = false;
+    animating = false;
+    statusText.textContent = '⚠ Caminho impedido!';
+    drawRoomImpl();
+    return;
+  }
+}
+      const startPx = { x: robot.px, y: robot.py }; const targetPx = nodeToPx(nextNode.gx, nextNode.gy);
+      const frames = 12; let frame = 0;
+      function animateFrame(){
+        frame++;
+        const t = frame/frames;
+        robot.px = startPx.x + (targetPx.x - startPx.x)*t;
+        robot.py = startPx.y + (targetPx.y - startPx.y)*t;
+        drawRoomImpl();
+        if (frame < frames) {
+          requestAnimationFrame(animateFrame);
+        } else {
+          robot.gx = nextNode.gx; robot.gy = nextNode.gy;
+          // gasto bateria
+          robot.battery = Math.max(0, robot.battery - 1);
+          updateBatteryUI();
+
+          // check arrival to auto target
+          if (autoActive && robot.target && robot.gx === robot.target.gx && robot.gy === robot.target.gy) {
+            if (!(robot.gx === chargerNode.gx && robot.gy === chargerNode.gy)) {
+              onReachAutoDestino();
+            }
+          }
+
+          // If battery exhausted
+          if (robot.battery === 0){
+            robot.path = []; robot.moving = false; animating = false;
+            statusText.textContent = '⚠ Intervenção humana necessária — robô inativo.';
+            batteryBar.style.background = '#555'; batteryPercent.textContent = '0%';
+            // disable most controls until reset
+            setButtonsState({ start: true, stop: true, recharge: true, autoMode: true });
+            showHumanInterventionModal();
+            drawRoomImpl(); return;
+          }
+
+          // Auto recharge trigger: if battery <=20 and not already heading to charger
+          if (robot.battery <= 20 && !(robot.gx === chargerNode.gx && robot.gy === chargerNode.gy) && !autoInterruptedForCharge) {
+            // save state and go to charger
+            if (autoActive) {
+              autoInterruptedForCharge = true;
+              savedAutoState = { destinations: JSON.parse(JSON.stringify(autoDestinations)), index: autoCurrentIndex };
+            }
+            const pathToCharger = findPathBFS({ gx: robot.gx, gy: robot.gy }, chargerNode);
+            if (pathToCharger && pathToCharger.length>0){
+              robot.path = pathToCharger;
+              robot.target = { gx: chargerNode.gx, gy: chargerNode.gy };
+              robot.moving = true;
+              setTimeout(()=> stepAlongPath(), 120);
+              return;
+            } else {
+              statusText.textContent = '⚠ Bateria baixa, mas sem caminho para o charging pile!';
+            }
+          }
+
+          // If arrived at charger, recharge
+          if (robot.gx === chargerNode.gx && robot.gy === chargerNode.gy){
+            if (robot.battery < 100){
+              robot.battery = 100; updateBatteryUI(); statusText.textContent = '🔌 Carregando — bateria completa.';
+            }
+            // resume auto if was interrupted
+            if (autoInterruptedForCharge){
+              resumeAutoAfterCharge();
+            }
+          }
+
+          // continue to next node if exists
+          setTimeout(()=>{
+            if (robot.path.length>0 && !isBlockedNode(robot.path[0].gx, robot.path[0].gy)){
+              stepAlongPath();
+            } else {
+              if (robot.path.length===0){
+                robot.moving = false; animating = false; statusText.textContent = '✅ Chegou ao destino!'; drawRoomImpl();
+              } else {
+                robot.moving = false; animating = false; statusText.textContent = '⚠ Caminho impedido!'; drawRoomImpl();
+              }
+            }
+          }, 120);
+        }
+      }
+      animateFrame();
+    }
+
+    // Battery UI
+    function updateBatteryUI(){
+      const pct = Math.max(0, Math.min(100, Math.round(robot.battery)));
+      batteryBar.style.width = (pct * 1.8) + 'px';
+      batteryBar.style.background = pct <= 20 ? '#e53935' : 'linear-gradient(to right,#4caf50,#81c784)';
+      batteryPercent.textContent = pct + '%';
+    }
+
+    // Auto mode logic
+    autoModeBtn.addEventListener('click', ()=>{
+      const active = autoModeBtn.classList.toggle('active');
+      autoOptions.style.display = active ? 'block' : 'none';
+      autoSelecting = active;
+      if (active) {
+  statusText.textContent = 'Modo Automático: selecione até 5 destinos (A–E)';
+  // durante seleção: previne ações de movimento (start/stop/recharge) mas permite bloquear/desbloquear/reset e permite cancelar o modo automático
+  setButtonsState({ start: true, stop: true, recharge: true, autoMode: false });
+} else {
+  statusText.textContent = 'Modo Automático desativado.';
+  // tudo disponível
+  setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+}
+    });
+
+    canvas.addEventListener('click', (e)=>{
+      // If in auto selecting mode, add points there and do not run the manual click handler
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const node = pxToNode(x,y);
+      if (!insideGrid(node.gx, node.gy)) return;
+
+      if (autoSelecting){
+  if (autoDestinations.length >= 5) { statusText.textContent = 'Máx 5 destinos.'; return; }
+  if (autoDestinations.some(d => d.gx===node.gx && d.gy===node.gy)) return;
+  autoDestinations.push({ gx: node.gx, gy: node.gy, label: autoLabels[autoDestinations.length], visited: false });
+  updateAutoList(); drawRoomImpl();
+  return;
+}
+
+// manual interactions: blocking/unblocking should work even se autoActive.
+// portanto tratamos block/unblock primeiro:
+if (blockMode){
+  if (node.gx===chargerNode.gx && node.gy===chargerNode.gy){ statusText.textContent = '⚠ Não é permitido bloquear o charging pile.'; return; }
+  if (node.gx===robot.gx && node.gy===robot.gy){ statusText.textContent = '⚠ Não é possível bloquear onde o robô está.'; return; }
+  if (!isBlockedNode(node.gx, node.gy)){ blocked.push({ gx: node.gx, gy: node.gy }); statusText.textContent = `🚧 Bloqueio em (${node.gx}, ${node.gy})`; }
+  else { statusText.textContent = '⚠ Já há bloqueio neste nó.'; }
+  drawRoomImpl();
+  return;
+} else if (unblockMode){
+  const idx = blocked.findIndex(b=>b.gx===node.gx && b.gy===node.gy);
+  if (idx>=0){ blocked.splice(idx,1); statusText.textContent = `✅ Bloqueio removido em (${node.gx}, ${node.gy})`; }
+  else statusText.textContent = '⚠ Não há bloqueio nesse nó.';
+  drawRoomImpl();
+  // Se o robô estiver ativo (manual ou automático), tenta recalcular rota
+if (robot.moving && robot.target) {
+  const newPath = findPathBFS({ gx: robot.gx, gy: robot.gy }, robot.target);
+  if (newPath) {
+    robot.path = newPath;
+    drawRoomImpl();
+  }
+}
+
+  return;
+}
+
+// se chegou aqui e estamos em modo automático ativo, NÃO permitimos definir alvo manual
+if (autoActive && robot.moving){
+  statusText.textContent = '⚙️ Robô em modo automático — aguarde ou cancele para interagir.';
+  return;
+}
+
+// caso contrário: definir alvo manual (usuário pode alterar livremente o destino)
+if (autoActive) {
+  statusText.textContent = '❗ Desative o modo automático antes de usar o controle manual.';
+  return;
+}
+
+// usuário escolheu novo destino manual
+robot.target = { gx: node.gx, gy: node.gy };
+const path = findPathBFS({ gx: robot.gx, gy: robot.gy }, robot.target);
+
+if (!path) {
+  statusText.textContent = '⚠ Caminho impedido (sem rota disponível).';
+  robot.path = [];
+  drawRoomImpl();
+  return;
+}
+
+// Se já estiver em movimento manual, atualiza a rota imediatamente
+if (robot.moving) {
+  robot.path = path;
+  statusText.textContent = `🔀 Rota atualizada para (${node.gx}, ${node.gy}).`;
+  drawRoomImpl();
+  return;
+}
+
+// Caso contrário, apenas define a rota e aguarda o usuário clicar em "Iniciar"
+robot.path = path;
+statusText.textContent = `🎯 Destino definido: (${node.gx}, ${node.gy}). Clique em Iniciar.`;
+drawRoomImpl();
+
+
+    });
+
+    function updateAutoList(){
+      autoList.innerHTML = autoDestinations.map(d=> `<div>${d.label}: (${d.gx}, ${d.gy}) ${d.visited ? '✅' : ''}</div>` ).join('');
+    }
+
+    confirmAutoBtn.addEventListener('click', ()=>{
+      if (!autoDestinations.length) { statusText.textContent = 'Selecione destinos antes de confirmar.'; return; }
+      autoSelecting = false;
+
+      // encontra o próximo índice não visitado
+      const nextUnvisitedIndex = autoDestinations.findIndex(d => !d.visited);
+      if (nextUnvisitedIndex === -1) { mostrarMensagemSucesso(); return; }
+
+      // ativa auto se ainda não estiver ativo
+      if (!autoActive) {
+        autoActive = true;
+        autoModeBtn.classList.add('active'); autoOptions.style.display = 'none';
+        statusText.textContent = 'Modo Automático: executando rotas...';
+        // desativa iniciar/parar/ir ao charging pile, mantém AutoMode habilitado para cancelar
+        setButtonsState({ start: true, stop: true, recharge: true, autoMode: false });
+      }
+
+      autoCurrentIndex = nextUnvisitedIndex;
+      // tenta seguir imediatamente o próximo destino não visitado
+      seguirProximoDestino();
+      if (!animating) { animating = true; stepAlongPath(); }
+    });
+
+    cancelAutoBtn.addEventListener('click', ()=>{
+      autoSelecting = false; autoActive = false;
+      autoDestinations = []; autoCurrentIndex = 0; autoInterruptedForCharge = false; savedAutoState = null;
+      autoModeBtn.classList.remove('active'); autoOptions.style.display = 'none';
+      updateAutoList(); statusText.textContent = 'Modo Automático cancelado.';
+      // reabilita tudo
+setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+      drawRoomImpl();
+    });
+
+    clearAutoBtn.addEventListener('click', ()=>{
+      autoDestinations = []; updateAutoList(); drawRoomImpl();
+    });
+
+    function seguirProximoDestino(){
+      if (!autoActive) return;
+      if (autoCurrentIndex >= autoDestinations.length){ mostrarMensagemSucesso(); return; }
+      const destino = autoDestinations[autoCurrentIndex];
+      const path = findPathBFS({ gx: robot.gx, gy: robot.gy }, destino);
+      if (!path){
+        statusText.textContent = `Destino ${destino.label} inacessível.`; autoActive = false; 
+        setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+
+        return;
+      }
+      robot.path = path; robot.moving = true; robot.target = destino;
+    }
+
+    function onReachAutoDestino(){
+      if (!autoActive) return;
+      if (autoCurrentIndex < autoDestinations.length){
+        autoDestinations[autoCurrentIndex].visited = true;
+        autoCurrentIndex++;
+        updateAutoList();
+        drawRoomImpl();
+        // small delay then go to next
+        setTimeout(()=> { seguirProximoDestino(); if (!animating) { animating=true; stepAlongPath(); } }, 200);
+      }
+    }
+
+    function resumeAutoAfterCharge(){
+      if (!savedAutoState) return;
+      autoDestinations = savedAutoState.destinations;
+      autoCurrentIndex = savedAutoState.index;
+      autoInterruptedForCharge = false; savedAutoState = null;
+      statusText.textContent = 'Recarregado! Retomando destinos...';
+      setTimeout(()=> { seguirProximoDestino(); if (!animating){ animating=true; stepAlongPath(); } }, 200);
+    }
+
+    function mostrarMensagemSucesso(){
+      const modal = document.getElementById('successModal');
+      if (modal) modal.style.display = 'flex';
+      autoActive = false;
+      autoSelecting = false;
+      autoDestinations = [];
+      autoCurrentIndex = 0;
+      autoModeBtn.classList.remove('active');
+      autoOptions.style.display = 'none';
+      updateAutoList();
+      statusText.textContent = 'Modo Automático finalizado.';
+      setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+
+      drawRoomImpl();
+    }
+
+    // Controls events
+    document.getElementById('startBtn').addEventListener('click', ()=>{
+      if (autoActive){ statusText.textContent = '❗ Desative o modo automático antes de usar o controle manual.'; return; }
+      if (!robot.target){ statusText.textContent = '⚠ Defina um destino clicando na sala.'; return; }
+      const path = findPathBFS({ gx: robot.gx, gy: robot.gy }, robot.target);
+      if (!path){ statusText.textContent = '⚠ Caminho impedido (não há rota).'; return; }
+      robot.path = path; robot.moving = true;
+      if (!animating){ animating = true; stepAlongPath(); }
+      statusText.textContent = '🚗 Robô em movimento...';
+      setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+    });
+
+    document.getElementById('stopBtn').addEventListener('click', ()=>{
+      if (autoActive){ statusText.textContent = '❗ Desative o modo automático antes de usar o controle manual.'; return; }
+      robot.moving = false; robot.path = []; statusText.textContent = '⏸ Robô parado.'; drawRoomImpl();
+      setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+    });
+
+    document.getElementById('rechargeBtn').addEventListener('click', ()=>{
+      if (autoActive){ statusText.textContent = '❗ Desative o modo automático antes de usar o controle manual.'; return; }
+      robot.target = { gx: chargerNode.gx, gy: chargerNode.gy };
+      const path = findPathBFS({ gx: robot.gx, gy: robot.gy }, robot.target);
+      if (!path){ statusText.textContent = '⚠ Não há caminho para o charging pile.'; return; }
+      robot.path = path; robot.moving = true;
+      if (!animating){ animating = true; stepAlongPath(); }
+      statusText.textContent = '🔋 Indo recarregar...';
+      setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+    });
+
+    // Inserir bloqueio
+document.getElementById('blockMode').addEventListener('click', (e) => {
+  // ativa/desativa modo de bloqueio corretamente
+  blockMode = !blockMode;
+  if (blockMode) {
+    unblockMode = false;
+    document.getElementById('unblockMode').classList.remove('active');
+    e.target.classList.add('active');
+    statusText.textContent = '🚧 Clique na sala para adicionar bloqueios.';
+  } else {
+    e.target.classList.remove('active');
+    statusText.textContent = 'Modo bloqueio desativado.';
+  }
+});
+
+// Remover bloqueio
+document.getElementById('unblockMode').addEventListener('click', (e) => {
+  unblockMode = !unblockMode;
+  if (unblockMode) {
+    blockMode = false;
+    document.getElementById('blockMode').classList.remove('active');
+    e.target.classList.add('active');
+    statusText.textContent = '🧹 Clique em um bloqueio para removê-lo.';
+  } else {
+    e.target.classList.remove('active');
+    statusText.textContent = 'Modo remover bloqueio desativado.';
+  }
+});
+
+
+    document.getElementById('resetBtn').addEventListener('click', ()=>{
+      robot = { gx:2, gy:rows-1, px:0, py:0, size:12, battery:100, moving:false, path:[], target:null };
+      blocked = [...deskBlocks]; updateBatteryUI();
+      const p = nodeToPx(robot.gx, robot.gy); robot.px = p.x; robot.py = p.y;
+      autoSelecting = false; autoActive = false; autoDestinations = []; autoCurrentIndex = 0; autoInterruptedForCharge=false; savedAutoState=null;
+      autoModeBtn.classList.remove('active'); autoOptions.style.display = 'none'; updateAutoList();
+      statusText.textContent = 'Status: Pronto';
+      setButtonsState({ start: false, stop: false, recharge: false, autoMode: false });
+      drawRoomImpl();
+    });
+
+    // Controle centralizado dos botões
+// Uso: setButtonsState({ start: bool, stop: bool, recharge: bool, autoMode: bool })
+// Qualquer campo não fornecido será considerado false (habilitado).
+function setButtonsState({ start = false, stop = false, recharge = false, autoMode = false } = {}) {
+  document.getElementById('startBtn').disabled = !!start;
+  document.getElementById('stopBtn').disabled = !!stop;
+  document.getElementById('rechargeBtn').disabled = !!recharge;
+  document.getElementById('autoModeBtn').disabled = !!autoMode;
+}
+
+
+    // Modal functions
+    function showHumanInterventionModal(){
+  const modal = document.getElementById('errorModal');
+  if (modal) modal.style.display = 'flex';
+  // bloquear apenas Start, Stop, Recharge e AutoMode (como já feito)
+  setButtonsState({ start: true, stop: true, recharge: true, autoMode: true });
+}
+
+    function hideHumanInterventionModal(){ /* no-op */ }
+
+    // init
+    (function init(){
+      const p = nodeToPx(robot.gx, robot.gy); robot.px = p.x; robot.py = p.y;
+      blocked = [...deskBlocks]; updateBatteryUI(); drawRoomImpl();
+    })();
+
+    window.__sim = { robot, blocked };
+
+  </script>
+
+  <!-- Modal de Sucesso -->
+<div id="successModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; 
+  background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center; font-family:'Segoe UI', sans-serif;">
+  <div style="background:#fff; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.3); 
+    padding:30px 40px; max-width:400px; text-align:center; position:relative;">
+    <button id="closeSuccessBtn" style="position:absolute; top:6px; right:10px; background:none; 
+      border:none; font-size:16px; font-weight:bold; cursor:pointer; color:#4caf50;">×</button>
+    <h2 style="color:#2e7d32;">✅ Viagem Concluída</h2>
+    <p>O robô visitou todos os destinos com sucesso!</p>
+  </div>
+</div>
+
+<!-- Modal de Erro (Intervenção Humana) -->
+<div id="errorModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; 
+  background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center; font-family:'Segoe UI', sans-serif;">
+  <div style="background:#fff; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.3); 
+    padding:30px 40px; max-width:440px; text-align:center; position:relative;">
+    <button id="closeErrorBtn" style="position:absolute; top:6px; right:10px; background:none; 
+      border:none; font-size:16px; font-weight:bold; cursor:pointer; color:#e53935;">×</button>
+    <h2 style="color:#d32f2f;">⚠ Intervenção Humana Necessária</h2>
+    <p>Bateria esgotada. Clique em "Resetar" para reiniciar a simulação.</p>
+  </div>
+</div>
+
+  <script>
+    // close success
+    document.getElementById('closeSuccessBtn').addEventListener('click', ()=>{ document.getElementById('successModal').style.display='none'; });
+    // close error
+    document.getElementById('closeErrorBtn').addEventListener('click', ()=>{ document.getElementById('errorModal').style.display='none'; });
+  </script>
+</body>
+</html>
